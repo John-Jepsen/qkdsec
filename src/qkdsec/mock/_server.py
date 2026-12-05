@@ -73,6 +73,9 @@ def create_app(pool: KeyPool | None = None) -> Flask:
         size   = _int_field(body, "size", DEFAULT_KEY_SIZE, MIN_KEY_SIZE, MAX_KEY_SIZE)
         if size % 8 != 0:
             abort(400, description="size must be a multiple of 8 bits")
+        if body.get("extension_mandatory"):
+            # The mock supports no extensions (ETSI 014 §6.2).
+            abort(400, description="not all extension_mandatory parameters are supported")
         keys = pool.get_keys(number, size)
         return jsonify({"keys": [key_to_dict(k) for k in keys]})
 

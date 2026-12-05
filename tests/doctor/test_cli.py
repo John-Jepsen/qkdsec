@@ -131,16 +131,16 @@ def test_doctor_json_output():
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
-        json={"message": "bad size"}, status=400,
-    )
-    responses.add(
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("kp-1", b"a" * 32)]}, status=200,
     )
     responses.add(
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("kp-2", b"b" * 32)]}, status=200,
+    )
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"message": "unsupported mandatory extension"}, status=400,
     )
     responses.add(
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",

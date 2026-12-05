@@ -16,7 +16,7 @@ The doctor exercises every endpoint in ETSI GS QKD 014 v1.1.1 §5 and checks tha
 | `extensions_accepted` | §5.3.2 | KME tolerates an `extension_optional` field (must not cause rejection). |
 | `dec_keys_roundtrip` | §5.4 | enc_keys → dec_keys returns the same bytes. |
 | `error_contract_404` | §6.4 | Unknown key_ID returns HTTP 400 (required by §6.4) or 404 (also accepted). |
-| `error_contract_400` | §5.3 | Non-multiple-of-8 key size returns HTTP 400. |
+| `error_contract_400` | §6.2 | An unsupported `extension_mandatory` parameter returns HTTP 400. |
 | `latency` | — | p50/p99 latency over N status calls. Informational. |
 
 Each probe returns one of four statuses: `pass`, `warn`, `fail`, `skip`.

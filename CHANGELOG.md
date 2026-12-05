@@ -82,6 +82,11 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
   well as 404, which it accepted before. It warned on KMEs that follow the
   specification. It also puts the master SAE ID (from the status response)
   in the URL, as §5.4 requires. The probe keeps its name.
+- Doctor: `error_contract_400` tests the 400 response with an unsupported
+  `extension_mandatory` parameter, which ETSI 014 §6.2 requires a KME to
+  reject with 400. It used a 257-bit key size and warned when the KME
+  returned a key, but §6.2 allows key sizes that are not a multiple of 8.
+  The mock KME now rejects unsupported mandatory extensions with 400.
 
 ## [0.3.0] — 2026-07-02
 

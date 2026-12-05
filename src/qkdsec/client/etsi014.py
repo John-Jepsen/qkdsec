@@ -136,7 +136,8 @@ class ETSI014Client:
         number : int
             Number of keys to request. KMEs typically cap this at 20.
         size : int
-            Key size in bits. Must be a multiple of 8.
+            Key size in bits. ETSI 014 §6.2 allows any size; KMEs that only
+            support multiples of 8 reject other sizes with HTTP 400.
         method : str
             ``"GET"`` (query params) or ``"POST"`` (JSON body). Multicast and
             extensions force POST automatically since GET cannot carry them.

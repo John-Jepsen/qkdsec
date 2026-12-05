@@ -460,17 +460,30 @@ def probe_error_contract_404(
 def probe_error_contract_400(
     client: ETSI014Client, slave_sae_id: str
 ) -> ProbeResult:
-    """Confirm the KME returns HTTP 400 for an invalid key size."""
-    # 257 is not a multiple of 8 — must be rejected per ETSI 014.
+    """Confirm the KME returns HTTP 400 for an unsupported mandatory extension.
+
+    ETSI 014 §6.2 requires a KME to reject a key request with an
+    ``extension_mandatory`` parameter that it does not support, with a 400
+    error response. (A key size that is not a multiple of 8 is not a good
+    test: §6.2 allows a KME to return keys of any size.) If the KME wrongly
+    accepts the request, it delivers a key, so this probe can consume one key.
+    """
     _, latency, exc = _timed(
-        client.get_enc_keys, slave_sae_id, number=1, size=257
+        client.get_enc_keys,
+        slave_sae_id,
+        number=1,
+        size=256,
+        extension_mandatory=[{"qkdsec_doctor_unsupported_extension": True}],
     )
     if isinstance(exc, KMEHTTPError) and exc.status_code == 400:
         return ProbeResult(
             name="error_contract_400",
             status=ProbeStatus.PASS,
-            summary="KME correctly returns 400 for size=257 (not a multiple of 8).",
-            spec_section="§5.3",
+            summary=(
+                "KME correctly returns 400 for an unsupported "
+                "extension_mandatory parameter."
+            ),
+            spec_section="§6.2",
             severity="info",
             latency_ms=latency,
         )
@@ -478,16 +491,32 @@ def probe_error_contract_400(
         return ProbeResult(
             name="error_contract_400",
             status=ProbeStatus.WARN,
-            summary="KME accepted size=257; ETSI 014 requires multiples of 8.",
-            spec_section="§5.3",
+            summary=(
+                "KME accepted a request with an unsupported "
+                "extension_mandatory parameter; ETSI 014 §6.2 requires 400."
+            ),
+            spec_section="§6.2",
             severity="warn",
             latency_ms=latency,
+        )
+    if isinstance(exc, KMEHTTPError):
+        return ProbeResult(
+            name="error_contract_400",
+            status=ProbeStatus.WARN,
+            summary=(
+                f"KME returned HTTP {exc.status_code} for an unsupported "
+                f"extension_mandatory parameter; ETSI 014 §6.2 requires 400."
+            ),
+            spec_section="§6.2",
+            severity="warn",
+            latency_ms=latency,
+            details={"http_status": exc.status_code},
         )
     return ProbeResult(
         name="error_contract_400",
         status=ProbeStatus.WARN,
-        summary=f"Unexpected error on bad size: {exc}",
-        spec_section="§5.3",
+        summary=f"Unexpected error on unsupported mandatory extension: {exc}",
+        spec_section="§6.2",
         severity="info",
         latency_ms=latency,
     )
@@ -613,7 +642,7 @@ def run_all(
         # 7. dec_keys round-trip
         report.results.append(probe_dec_keys_roundtrip(client, slave_sae_id))
 
-    # 8. error contracts (read-only — bogus key_ID and bad size)
+    # 8. error contracts (bogus key_ID, unsupported mandatory extension)
     if master_sae_id:
         report.results.append(probe_error_contract_404(client, master_sae_id))
     else:

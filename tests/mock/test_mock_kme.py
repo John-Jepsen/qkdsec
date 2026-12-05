@@ -80,6 +80,7 @@ def test_enc_keys_get_rejects_bad_params(client, query):
     {"size": 4},
     {"size": 2048},
     {"size": 100},
+    {"extension_mandatory": [{"unsupported": True}]},
 ])
 def test_enc_keys_post_rejects_bad_body(client, body):
     resp = client.post("/api/v1/keys/sae-bob/enc_keys", json=body)
