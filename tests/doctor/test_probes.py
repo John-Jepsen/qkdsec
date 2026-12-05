@@ -1,6 +1,7 @@
 """Unit tests for individual doctor probes with mocked HTTP."""
 
 import base64
+import json
 
 import responses
 
@@ -22,6 +23,8 @@ from qkdsec.doctor.probes import (
 
 BASE = "https://kme.example.com"
 SAE = "sae-bob"
+MASTER = "sae-alice"
+SLAVE_BASE = "https://kme-b.example.com"
 
 
 def _full_status(**overrides):
@@ -219,16 +222,20 @@ def test_probe_extensions_rejected_warns():
 
 @responses.activate
 def test_probe_dec_keys_roundtrip_pass():
+    # The master SAE gets the key at its KME; the slave SAE gets it at its own
+    # KME, with the master SAE ID in the URL (ETSI 014 §5.4).
     same_bytes = b"K" * 32
     responses.add(
         responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("k-1", same_bytes)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"keys": [_key_payload("k-1", same_bytes)]}, status=200,
     )
-    r = probe_dec_keys_roundtrip(ETSI014Client(BASE), SAE)
+    r = probe_dec_keys_roundtrip(
+        ETSI014Client(BASE), SAE, ETSI014Client(SLAVE_BASE), MASTER
+    )
     assert r.status == ProbeStatus.PASS
 
 
@@ -239,10 +246,12 @@ def test_probe_dec_keys_roundtrip_byte_mismatch_fails():
         json={"keys": [_key_payload("k-1", b"A" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"keys": [_key_payload("k-1", b"B" * 32)]}, status=200,
     )
-    r = probe_dec_keys_roundtrip(ETSI014Client(BASE), SAE)
+    r = probe_dec_keys_roundtrip(
+        ETSI014Client(BASE), SAE, ETSI014Client(SLAVE_BASE), MASTER
+    )
     assert r.status == ProbeStatus.FAIL
 
 
@@ -252,31 +261,67 @@ def test_probe_dec_keys_roundtrip_byte_mismatch_fails():
 @responses.activate
 def test_probe_404_pass():
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
-    r = probe_error_contract_404(ETSI014Client(BASE), SAE)
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
     assert r.status == ProbeStatus.PASS
+
+
+@responses.activate
+def test_probe_404_pass_on_400_as_spec_requires():
+    # ETSI 014 §6.4 requires 400 for keys that are not found.
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
+        json={"message": "one or more keys specified are not found on KME"},
+        status=400,
+    )
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
+    assert r.status == ProbeStatus.PASS
+    assert "§6.4" in r.summary
+
+
+@responses.activate
+def test_probe_404_warn_on_other_error():
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
+        json={"message": "server error"}, status=503,
+    )
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
+    assert r.status == ProbeStatus.WARN
 
 
 @responses.activate
 def test_probe_404_warn_when_kme_returns_200():
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"keys": []}, status=200,
     )
-    r = probe_error_contract_404(ETSI014Client(BASE), SAE)
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
     assert r.status == ProbeStatus.WARN
 
 
 @responses.activate
 def test_probe_400_pass():
     responses.add(
-        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
-        json={"message": "bad size"}, status=400,
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"message": "not all extension_mandatory parameters are supported"},
+        status=400,
     )
     r = probe_error_contract_400(ETSI014Client(BASE), SAE)
     assert r.status == ProbeStatus.PASS
+    body = json.loads(responses.calls[0].request.body)
+    assert body["extension_mandatory"] == [{"qkdsec_doctor_unsupported_extension": True}]
+
+
+@responses.activate
+def test_probe_400_warn_when_mandatory_extension_accepted():
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"keys": [_key_payload("k-1", b"x" * 32)]}, status=200,
+    )
+    r = probe_error_contract_400(ETSI014Client(BASE), SAE)
+    assert r.status == ProbeStatus.WARN
 
 
 # ── latency ───────────────────────────────────────────────────────────────
@@ -305,7 +350,7 @@ def test_run_all_happy_path_is_conformant():
             responses.GET, f"{BASE}/api/v1/keys/{SAE}/status",
             json=_full_status(), status=200,
         )
-    # enc_keys GET — used 4 times (get probe, caps probe, roundtrip, 400 probe)
+    # enc_keys GET — used 3 times (get probe, caps probe, roundtrip)
     # Some succeed, some return 400. responses matches in order added.
     # We need richer mocks; use call counts via responses.replace or just
     # add many of each.
@@ -321,11 +366,7 @@ def test_run_all_happy_path_is_conformant():
         responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
-    responses.add(
-        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
-        json={"message": "bad size"}, status=400,
-    )
-    # enc_keys POST — used by post probe and extensions probe
+    # enc_keys POST — used by post probe, extensions probe, and 400 probe
     responses.add(
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("kp-1", b"a" * 32)]}, status=200,
@@ -334,20 +375,55 @@ def test_run_all_happy_path_is_conformant():
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("kp-2", b"b" * 32)]}, status=200,
     )
-    # dec_keys POST — roundtrip success then 404 for bogus
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"message": "unsupported mandatory extension"}, status=400,
+    )
+    # dec_keys POST by the slave SAE at its KME — roundtrip success, then 404
+    # for the bogus key_ID
+    responses.add(
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
 
-    report = run_all(ETSI014Client(BASE), SAE, latency_samples=3)
+    report = run_all(
+        ETSI014Client(BASE), SAE,
+        slave_client=ETSI014Client(SLAVE_BASE), latency_samples=3,
+    )
     counts = report.counts
     # Expect no FAILs in a fully conformant scenario
     assert counts["fail"] == 0, [r.summary for r in report.results if r.status == ProbeStatus.FAIL]
+    roundtrip = next(r for r in report.results if r.name == "dec_keys_roundtrip")
+    assert roundtrip.status == ProbeStatus.PASS
+
+
+@responses.activate
+def test_run_all_skips_roundtrip_without_slave_client():
+    for _ in range(20):
+        responses.add(
+            responses.GET, f"{BASE}/api/v1/keys/{SAE}/status",
+            json=_full_status(), status=200,
+        )
+    responses.add(
+        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"keys": [_key_payload("k-1", b"x" * 32)]}, status=200,
+    )
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"keys": [_key_payload("kp-1", b"a" * 32)]}, status=200,
+    )
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
+        json={"message": "not found"}, status=404,
+    )
+    report = run_all(ETSI014Client(BASE), SAE, latency_samples=2)
+    roundtrip = next(r for r in report.results if r.name == "dec_keys_roundtrip")
+    assert roundtrip.status == ProbeStatus.SKIP
+    assert "--slave-kme-url" in roundtrip.summary
 
 
 @responses.activate
@@ -370,12 +446,12 @@ def test_run_all_no_consume_skips_destructive():
             json=_full_status(), status=200,
         )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
     responses.add(
-        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
-        json={"message": "bad size"}, status=400,
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"message": "unsupported mandatory extension"}, status=400,
     )
     report = run_all(ETSI014Client(BASE), SAE, consume_keys=False, latency_samples=2)
     skipped = [r for r in report.results if r.status == ProbeStatus.SKIP]

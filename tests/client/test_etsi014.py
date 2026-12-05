@@ -8,6 +8,7 @@ from qkdsec.client import (
     KeyResponse,
     KMEHTTPError,
     KMENotFoundError,
+    KMEResponseError,
     StatusResponse,
 )
 
@@ -95,7 +96,7 @@ def test_get_enc_keys_post_method():
 def test_get_dec_keys():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={
             "keys": [
                 {"key_ID": "aaa", "key": base64.b64encode(b"k1" * 16).decode()},
@@ -106,7 +107,7 @@ def test_get_dec_keys():
     )
 
     kme = ETSI014Client(BASE)
-    keys = kme.get_dec_keys("sae-bob", key_ids=["aaa", "bbb"])
+    keys = kme.get_dec_keys("sae-alice", key_ids=["aaa", "bbb"])
     assert len(keys) == 2
     assert keys[0].key_id == "aaa"
     assert keys[1].key_id == "bbb"
@@ -115,20 +116,20 @@ def test_get_dec_keys():
 def test_get_dec_keys_empty_list_raises():
     kme = ETSI014Client(BASE)
     with pytest.raises(ValueError):
-        kme.get_dec_keys("sae-bob", key_ids=[])
+        kme.get_dec_keys("sae-alice", key_ids=[])
 
 
 @responses.activate
 def test_404_raises_not_found():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"message": "key_ID not found"},
         status=404,
     )
     kme = ETSI014Client(BASE)
     with pytest.raises(KMENotFoundError) as exc_info:
-        kme.get_dec_keys("sae-bob", key_ids=["missing"])
+        kme.get_dec_keys("sae-alice", key_ids=["missing"])
     assert "not found" in exc_info.value.message.lower()
     assert exc_info.value.status_code == 404
 
@@ -175,3 +176,43 @@ def test_base_url_trailing_slash_stripped():
     kme = ETSI014Client("https://kme.example.com/")
     s = kme.status("sae-bob")
     assert s.slave_sae_id == "sae-bob"
+
+
+@responses.activate
+def test_sae_id_is_url_encoded():
+    # ETSI 014 §5.2-§5.4: the SAE ID in the URL is a URL-encoded SAE ID.
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae%2Fbob%201%3F%23/enc_keys",
+        json={"keys": []},
+        status=200,
+    )
+    ETSI014Client(BASE).get_enc_keys("sae/bob 1?#")
+    assert responses.calls[0].request.path_url.startswith(
+        "/api/v1/keys/sae%2Fbob%201%3F%23/enc_keys"
+    )
+
+
+@responses.activate
+def test_key_container_without_keys_raises():
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae-bob/enc_keys",
+        json={"key_container_extension": {}},
+        status=200,
+    )
+    with pytest.raises(KMEResponseError, match='no "keys" field'):
+        ETSI014Client(BASE).get_enc_keys("sae-bob")
+
+
+@responses.activate
+def test_key_container_with_capitalized_keys_raises_with_hint():
+    # ETSI 014 table 11 names the array "Keys"; its example uses "keys".
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae-bob/enc_keys",
+        json={"Keys": [{"key_ID": "abc", "key": base64.b64encode(b"k" * 32).decode()}]},
+        status=200,
+    )
+    with pytest.raises(KMEResponseError, match='it has "Keys"'):
+        ETSI014Client(BASE).get_enc_keys("sae-bob")

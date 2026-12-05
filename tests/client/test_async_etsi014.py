@@ -127,20 +127,20 @@ async def test_async_get_enc_keys_container():
 
 @respx.mock
 async def test_async_get_dec_keys():
-    respx.post(f"{BASE}/api/v1/keys/sae-bob/dec_keys").mock(
+    respx.post(f"{BASE}/api/v1/keys/sae-alice/dec_keys").mock(
         return_value=httpx.Response(
             200, json={"keys": [_key_payload("aaa", b"k" * 32)]}
         )
     )
     async with AsyncETSI014Client(BASE) as kme:
-        keys = await kme.get_dec_keys("sae-bob", key_ids=["aaa"])
+        keys = await kme.get_dec_keys("sae-alice", key_ids=["aaa"])
     assert keys[0].key_id == "aaa"
 
 
 async def test_async_get_dec_keys_empty_raises():
     async with AsyncETSI014Client(BASE) as kme:
         with pytest.raises(ValueError):
-            await kme.get_dec_keys("sae-bob", key_ids=[])
+            await kme.get_dec_keys("sae-alice", key_ids=[])
 
 
 # ── Error handling ────────────────────────────────────────────────────────
@@ -148,12 +148,12 @@ async def test_async_get_dec_keys_empty_raises():
 
 @respx.mock
 async def test_async_404_raises_not_found():
-    respx.post(f"{BASE}/api/v1/keys/sae-bob/dec_keys").mock(
+    respx.post(f"{BASE}/api/v1/keys/sae-alice/dec_keys").mock(
         return_value=httpx.Response(404, json={"message": "key_ID not found"})
     )
     async with AsyncETSI014Client(BASE) as kme:
         with pytest.raises(KMENotFoundError):
-            await kme.get_dec_keys("sae-bob", key_ids=["missing"])
+            await kme.get_dec_keys("sae-alice", key_ids=["missing"])
 
 
 @respx.mock

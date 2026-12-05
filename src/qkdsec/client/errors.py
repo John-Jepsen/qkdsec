@@ -21,6 +21,10 @@ class KMEHTTPError(KMEError):
         self.message = message
 
 
+class KMEResponseError(KMEError):
+    """Raised when a KME response does not have the format of ETSI 014."""
+
+
 class KMENotFoundError(KMEHTTPError):
     """Raised on HTTP 404 (e.g., key_ID not found or already retrieved)."""
 

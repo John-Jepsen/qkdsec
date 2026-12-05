@@ -154,7 +154,7 @@ class AsyncETSI014Client:
 
     async def get_dec_keys(
         self,
-        slave_sae_id: str,
+        master_sae_id: str,
         *,
         key_ids: list[str],
         key_id_extensions: Optional[dict[str, dict[str, Any]]] = None,
@@ -162,7 +162,7 @@ class AsyncETSI014Client:
     ) -> list[KeyResponse]:
         """Fetch specific keys by key_ID for the slave SAE (ETSI 014 §5.4)."""
         container = await self.get_dec_keys_container(
-            slave_sae_id,
+            master_sae_id,
             key_ids=key_ids,
             key_id_extensions=key_id_extensions,
             key_ids_extension=key_ids_extension,
@@ -171,17 +171,21 @@ class AsyncETSI014Client:
 
     async def get_dec_keys_container(
         self,
-        slave_sae_id: str,
+        master_sae_id: str,
         *,
         key_ids: list[str],
         key_id_extensions: Optional[dict[str, dict[str, Any]]] = None,
         key_ids_extension: Optional[dict[str, Any]] = None,
     ) -> KeysContainer:
-        """Fetch keys by key_ID and return the full ETSI 014 §5.4 container."""
+        """Fetch keys by key_ID and return the full ETSI 014 §5.4 container.
+
+        ``master_sae_id`` is the SAE ID of the master SAE that obtained the
+        keys; ETSI 014 §5.4 puts it in the URL. The caller is the slave SAE.
+        """
         body = _common.build_dec_keys_body(
             key_ids, key_id_extensions, key_ids_extension
         )
-        url = _common.dec_keys_url(self.base_url, slave_sae_id)
+        url = _common.dec_keys_url(self.base_url, master_sae_id)
         data = await self._post_json(url, json=body)
         return _common.parse_keys_container(data)
 

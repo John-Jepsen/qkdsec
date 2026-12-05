@@ -5,6 +5,7 @@ Requires the ``cli`` (or ``doctor``) extra: ``pip install qkdsec[cli]``.
 Subcommands::
 
     qkdsec doctor <base_url> [--slave-sae-id SAE] [--cert PATH] [--key PATH]
+        [--slave-kme-url URL] [--slave-cert PATH] [--slave-key PATH]
         [--ca-cert PATH] [--format text|json|html] [--output FILE]
         [--no-consume] [--samples N]
 
@@ -13,7 +14,7 @@ Subcommands::
     qkdsec keys get <base_url> <slave_sae_id>
         [--number N] [--size S] [--cert ...] [--key ...] [--ca-cert ...]
 
-    qkdsec keys retrieve <base_url> <slave_sae_id> <key_id>...
+    qkdsec keys retrieve <base_url> <master_sae_id> <key_id>...
         [--cert ...] [--key ...] [--ca-cert ...]
 
     qkdsec mock serve [--host HOST] [--port PORT] [--backend BACKEND]
@@ -138,6 +139,17 @@ def doctor(
         None, "--cert", help="Client certificate (PEM)."),
     key: Optional[Path] = typer.Option(
         None, "--key", help="Client private key (PEM)."),
+    slave_kme_url: Optional[str] = typer.Option(
+        None, "--slave-kme-url",
+        help=(
+            "Base URL of the slave SAE's KME. Needed for the dec_keys "
+            "round trip, which the slave SAE must make (ETSI 014 §5.4)."
+        ),
+    ),
+    slave_cert: Optional[Path] = typer.Option(
+        None, "--slave-cert", help="Slave SAE client certificate (PEM)."),
+    slave_key: Optional[Path] = typer.Option(
+        None, "--slave-key", help="Slave SAE client private key (PEM)."),
     ca_cert: Optional[Path] = typer.Option(
         None, "--ca-cert", help="Path to CA certificate for TLS verification."),
     insecure: bool = typer.Option(
@@ -160,15 +172,23 @@ def doctor(
     from .doctor import format_html, format_json, format_text, run_all
 
     client = _build_client(base_url, cert, key, ca_cert, insecure, timeout)
+    slave_client = None
+    if slave_kme_url:
+        slave_client = _build_client(
+            slave_kme_url, slave_cert, slave_key, ca_cert, insecure, timeout
+        )
     try:
         report = run_all(
             client,
             slave_sae_id=slave_sae_id,
+            slave_client=slave_client,
             consume_keys=not no_consume,
             latency_samples=samples,
         )
     finally:
         client.close()
+        if slave_client is not None:
+            slave_client.close()
 
     if fmt is OutputFormat.text:
         rendered = format_text(report)
@@ -258,7 +278,8 @@ def keys_get(
 @keys_app.command("retrieve", help="Slave SAE: retrieve keys by key_ID via dec_keys.")
 def keys_retrieve(
     base_url: str = typer.Argument(...),
-    slave_sae_id: str = typer.Argument(...),
+    master_sae_id: str = typer.Argument(
+        ..., help="The SAE ID of the master SAE that obtained the keys."),
     key_ids: list[str] = typer.Argument(..., help="One or more key_IDs."),
     cert: Optional[Path] = typer.Option(None, "--cert"),
     key: Optional[Path] = typer.Option(None, "--key"),
@@ -269,7 +290,7 @@ def keys_retrieve(
 ) -> None:
     client = _build_client(base_url, cert, key, ca_cert, insecure, timeout)
     try:
-        keys = client.get_dec_keys(slave_sae_id, key_ids=key_ids)
+        keys = client.get_dec_keys(master_sae_id, key_ids=key_ids)
     except KMEError as e:
         err_console.print(f"[red]Error:[/] {e}")
         raise typer.Exit(1) from None
@@ -315,7 +336,8 @@ def mock_serve(
     console.print("  Test with:")
     console.print(
         f"    qkdsec doctor http://{host}:{port} "
-        f"--slave-sae-id sae-bob --insecure"
+        f"--slave-sae-id sae-bob --slave-kme-url http://{host}:{port} "
+        f"--insecure"
     )
     console.print()
 

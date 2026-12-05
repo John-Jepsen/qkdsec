@@ -10,7 +10,7 @@ This guide walks through each spec feature with a code sample.
 |---|---|---|---|---|
 | `/api/v1/keys/{slave_SAE_ID}/status` | GET | §5.2 | `status` | `status` |
 | `/api/v1/keys/{slave_SAE_ID}/enc_keys` | GET / POST | §5.3 | `get_enc_keys` / `get_enc_keys_container` | same |
-| `/api/v1/keys/{slave_SAE_ID}/dec_keys` | POST | §5.4 | `get_dec_keys` / `get_dec_keys_container` | same |
+| `/api/v1/keys/{master_SAE_ID}/dec_keys` | POST | §5.4 | `get_dec_keys` / `get_dec_keys_container` | same |
 
 Each list-returning method has a `_container` sibling that returns the full `KeysContainer` (including `key_container_extension`).
 
@@ -84,7 +84,7 @@ To send `key_IDs_extension` on a dec_keys request:
 
 ```python
 kme.get_dec_keys(
-    "sae-bob",
+    "sae-alice",
     key_ids=["k-1", "k-2"],
     key_ids_extension={"audit_id": "audit-2026-001"},
 )
@@ -94,7 +94,7 @@ Per-key extensions on dec_keys requests work the same way:
 
 ```python
 kme.get_dec_keys(
-    "sae-bob",
+    "sae-alice",
     key_ids=["k-1"],
     key_id_extensions={"k-1": {"hint": "use_in_session_2"}},
 )

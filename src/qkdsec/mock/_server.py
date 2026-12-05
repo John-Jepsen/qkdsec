@@ -73,13 +73,16 @@ def create_app(pool: KeyPool | None = None) -> Flask:
         size   = _int_field(body, "size", DEFAULT_KEY_SIZE, MIN_KEY_SIZE, MAX_KEY_SIZE)
         if size % 8 != 0:
             abort(400, description="size must be a multiple of 8 bits")
+        if body.get("extension_mandatory"):
+            # The mock supports no extensions (ETSI 014 §6.2).
+            abort(400, description="not all extension_mandatory parameters are supported")
         keys = pool.get_keys(number, size)
         return jsonify({"keys": [key_to_dict(k) for k in keys]})
 
     # ── §5.4 dec_keys ─────────────────────────────────────────────────────
 
-    @app.post("/api/v1/keys/<slave_sae_id>/dec_keys")
-    def route_dec_keys(slave_sae_id: str):
+    @app.post("/api/v1/keys/<master_sae_id>/dec_keys")
+    def route_dec_keys(master_sae_id: str):
         body    = request.get_json(silent=True) or {}
         raw_ids = body.get("key_IDs", [])
         if not raw_ids:

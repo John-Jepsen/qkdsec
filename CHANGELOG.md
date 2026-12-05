@@ -57,6 +57,44 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
 - Extras `all` and `doctor` are now self-referential
   (`qkdsec[proofs,sim,async,cli]` / `qkdsec[cli]`); `doctor` no longer pulls
   in `httpx`, which it never used.
+- **dec_keys takes the master SAE ID.** The first parameter of
+  `get_dec_keys` / `get_dec_keys_container` (sync and async) is now
+  `master_sae_id`, and `qkdsec keys retrieve` takes `<master_sae_id>`. ETSI
+  014 §5.4 defines the URL as `/api/v1/keys/{master_SAE_ID}/dec_keys`: the
+  URL names the master SAE that obtained the keys, and the slave SAE makes
+  the call. The parameter was named `slave_sae_id` and documented as the
+  caller's own SAE ID, which fails against KMEs that follow §5.4. (The
+  example in §6.4 of the specification uses `{slave_SAE_ID}`, which
+  contradicts the definition in §5.4.) Code that passes the ID by keyword
+  must use the new name.
+
+### Fixed
+- The clients URL-encode the SAE ID in the URLs, as ETSI 014 §5.2-§5.4
+  require ("URL-encoded SAE ID"). SAE IDs with characters such as a space,
+  `/`, `?` or `#` produced wrong URLs.
+- A key container without a `keys` field raises the new `KMEResponseError`
+  instead of being read as an empty key list (which the doctor reported as
+  "Empty key list returned"). If the container has `Keys` instead, the
+  message says so: ETSI 014 table 11 spells the field `Keys`, while its JSON
+  example (and practice) use `keys`.
+- Doctor: `error_contract_404` accepts 400 for an unknown key_ID, which ETSI
+  014 §6.4 requires ("one or more keys specified are not found on KME"), as
+  well as 404, which it accepted before. It warned on KMEs that follow the
+  specification. It also puts the master SAE ID (from the status response)
+  in the URL, as §5.4 requires. The probe keeps its name.
+- Doctor: `error_contract_400` tests the 400 response with an unsupported
+  `extension_mandatory` parameter, which ETSI 014 §6.2 requires a KME to
+  reject with 400. It used a 257-bit key size and warned when the KME
+  returned a key, but §6.2 allows key sizes that are not a multiple of 8.
+  The mock KME now rejects unsupported mandatory extensions with 400.
+- Doctor: the `dec_keys_roundtrip` probe gets the key back as the slave SAE,
+  at the slave SAE's KME, with the master SAE ID in the URL, as ETSI 014 §5.4
+  requires. It called dec_keys as the master SAE, at the master SAE's KME,
+  so it failed on every KME that checks who asks for the key. New CLI
+  options `--slave-kme-url`, `--slave-cert` and `--slave-key` (and
+  `run_all(..., slave_client=...)`) give the slave SAE's identity; without
+  them the probe is skipped. The unknown-key_ID probe also uses the slave
+  SAE's identity when given.
 
 ## [0.3.0] — 2026-07-02
 

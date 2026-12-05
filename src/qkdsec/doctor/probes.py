@@ -331,9 +331,18 @@ def probe_extensions_accepted(
 
 
 def probe_dec_keys_roundtrip(
-    client: ETSI014Client, slave_sae_id: str
+    client: ETSI014Client,
+    slave_sae_id: str,
+    slave_client: ETSI014Client,
+    master_sae_id: str,
 ) -> ProbeResult:
-    """End-to-end round-trip: enc_keys → dec_keys returns the same bytes."""
+    """End-to-end round-trip: enc_keys → dec_keys returns the same bytes.
+
+    ETSI 014 §5.4: the master SAE gets the key with enc_keys at its own KME
+    (``client``); the slave SAE then gets the same key with dec_keys at its
+    own KME (``slave_client``), with the master SAE ID in the URL. A KME
+    refuses dec_keys from any other SAE than the slave SAE.
+    """
     enc, t1, exc = _timed(
         client.get_enc_keys, slave_sae_id, number=1, size=256
     )
@@ -348,7 +357,7 @@ def probe_dec_keys_roundtrip(
         )
     src = enc[0]
     dec, t2, exc = _timed(
-        client.get_dec_keys, slave_sae_id, key_ids=[src.key_id]
+        slave_client.get_dec_keys, master_sae_id, key_ids=[src.key_id]
     )
     total = t1 + t2
     if exc is not None or not dec:
@@ -385,19 +394,40 @@ def probe_dec_keys_roundtrip(
 
 
 def probe_error_contract_404(
-    client: ETSI014Client, slave_sae_id: str
+    client: ETSI014Client, master_sae_id: str
 ) -> ProbeResult:
-    """Confirm the KME returns HTTP 404 for an unknown key_ID."""
+    """Confirm the KME rejects an unknown key_ID with 400 or 404.
+
+    ETSI 014 §6.4 requires 400 ("one or more keys specified are not found on
+    KME"). 404 is accepted as well: it is the more specific HTTP status code
+    for something that is not found, and many KMEs use it. The probe keeps
+    its historical name. ``master_sae_id`` goes in the URL (§5.4).
+    """
     bogus = "00000000-0000-0000-0000-000000000000"
     _, latency, exc = _timed(
-        client.get_dec_keys, slave_sae_id, key_ids=[bogus]
+        client.get_dec_keys, master_sae_id, key_ids=[bogus]
     )
+    if isinstance(exc, KMEHTTPError) and exc.status_code == 400:
+        return ProbeResult(
+            name="error_contract_404",
+            status=ProbeStatus.PASS,
+            summary=(
+                "KME returns 400 for an unknown key_ID, as ETSI 014 §6.4 "
+                "requires."
+            ),
+            spec_section="§6.4",
+            severity="info",
+            latency_ms=latency,
+        )
     if isinstance(exc, KMENotFoundError):
         return ProbeResult(
             name="error_contract_404",
             status=ProbeStatus.PASS,
-            summary="KME correctly returns 404 for an unknown key_ID.",
-            spec_section="§5.4",
+            summary=(
+                "KME returns 404 for an unknown key_ID (ETSI 014 §6.4 "
+                "requires 400; 404 is the more specific HTTP status code)."
+            ),
+            spec_section="§6.4",
             severity="info",
             latency_ms=latency,
         )
@@ -406,9 +436,10 @@ def probe_error_contract_404(
             name="error_contract_404",
             status=ProbeStatus.WARN,
             summary=(
-                "KME returned 2xx for an unknown key_ID. ETSI 014 expects 404."
+                "KME returned 2xx for an unknown key_ID. ETSI 014 §6.4 "
+                "requires 400."
             ),
-            spec_section="§5.4",
+            spec_section="§6.4",
             severity="warn",
             latency_ms=latency,
         )
@@ -418,9 +449,9 @@ def probe_error_contract_404(
             status=ProbeStatus.WARN,
             summary=(
                 f"KME returned HTTP {exc.status_code} for an unknown "
-                f"key_ID; ETSI 014 expects 404."
+                f"key_ID; ETSI 014 §6.4 requires 400 (404 is also accepted)."
             ),
-            spec_section="§5.4",
+            spec_section="§6.4",
             severity="warn",
             latency_ms=latency,
             details={"http_status": exc.status_code},
@@ -429,7 +460,7 @@ def probe_error_contract_404(
         name="error_contract_404",
         status=ProbeStatus.WARN,
         summary=f"Unexpected error: {exc}",
-        spec_section="§5.4",
+        spec_section="§6.4",
         severity="warn",
         latency_ms=latency,
     )
@@ -438,17 +469,30 @@ def probe_error_contract_404(
 def probe_error_contract_400(
     client: ETSI014Client, slave_sae_id: str
 ) -> ProbeResult:
-    """Confirm the KME returns HTTP 400 for an invalid key size."""
-    # 257 is not a multiple of 8 — must be rejected per ETSI 014.
+    """Confirm the KME returns HTTP 400 for an unsupported mandatory extension.
+
+    ETSI 014 §6.2 requires a KME to reject a key request with an
+    ``extension_mandatory`` parameter that it does not support, with a 400
+    error response. (A key size that is not a multiple of 8 is not a good
+    test: §6.2 allows a KME to return keys of any size.) If the KME wrongly
+    accepts the request, it delivers a key, so this probe can consume one key.
+    """
     _, latency, exc = _timed(
-        client.get_enc_keys, slave_sae_id, number=1, size=257
+        client.get_enc_keys,
+        slave_sae_id,
+        number=1,
+        size=256,
+        extension_mandatory=[{"qkdsec_doctor_unsupported_extension": True}],
     )
     if isinstance(exc, KMEHTTPError) and exc.status_code == 400:
         return ProbeResult(
             name="error_contract_400",
             status=ProbeStatus.PASS,
-            summary="KME correctly returns 400 for size=257 (not a multiple of 8).",
-            spec_section="§5.3",
+            summary=(
+                "KME correctly returns 400 for an unsupported "
+                "extension_mandatory parameter."
+            ),
+            spec_section="§6.2",
             severity="info",
             latency_ms=latency,
         )
@@ -456,16 +500,32 @@ def probe_error_contract_400(
         return ProbeResult(
             name="error_contract_400",
             status=ProbeStatus.WARN,
-            summary="KME accepted size=257; ETSI 014 requires multiples of 8.",
-            spec_section="§5.3",
+            summary=(
+                "KME accepted a request with an unsupported "
+                "extension_mandatory parameter; ETSI 014 §6.2 requires 400."
+            ),
+            spec_section="§6.2",
             severity="warn",
             latency_ms=latency,
+        )
+    if isinstance(exc, KMEHTTPError):
+        return ProbeResult(
+            name="error_contract_400",
+            status=ProbeStatus.WARN,
+            summary=(
+                f"KME returned HTTP {exc.status_code} for an unsupported "
+                f"extension_mandatory parameter; ETSI 014 §6.2 requires 400."
+            ),
+            spec_section="§6.2",
+            severity="warn",
+            latency_ms=latency,
+            details={"http_status": exc.status_code},
         )
     return ProbeResult(
         name="error_contract_400",
         status=ProbeStatus.WARN,
-        summary=f"Unexpected error on bad size: {exc}",
-        spec_section="§5.3",
+        summary=f"Unexpected error on unsupported mandatory extension: {exc}",
+        spec_section="§6.2",
         severity="info",
         latency_ms=latency,
     )
@@ -521,6 +581,7 @@ def run_all(
     client: ETSI014Client,
     slave_sae_id: str,
     *,
+    slave_client: Optional[ETSI014Client] = None,
     consume_keys: bool = True,
     latency_samples: int = 5,
 ) -> Report:
@@ -532,6 +593,11 @@ def run_all(
         A configured sync client. Must have credentials for ``slave_sae_id``.
     slave_sae_id : str
         The slave SAE ID to probe against.
+    slave_client : ETSI014Client, optional
+        A client for the slave SAE, at the slave SAE's KME, with the slave
+        SAE's credentials. ETSI 014 §5.4 requires the slave SAE to call
+        dec_keys, so the round-trip probe is skipped without it. If given, it
+        is also used for the unknown-key_ID probe.
     consume_keys : bool
         If ``False``, skip probes that consume real keys (enc_keys / dec_keys
         round-trip / extensions). Default ``True`` — consumes ~5 keys per
@@ -555,6 +621,7 @@ def run_all(
     report.results.append(sf)
     max_per_request = (raw_status or {}).get("max_key_per_request", 20)
     stored_key_count = (raw_status or {}).get("stored_key_count")
+    master_sae_id = (raw_status or {}).get("master_SAE_ID")
 
     if not consume_keys:
         report.results.extend(
@@ -587,11 +654,41 @@ def run_all(
         )
         # 6. extension passthrough
         report.results.append(probe_extensions_accepted(client, slave_sae_id))
-        # 7. dec_keys round-trip
-        report.results.append(probe_dec_keys_roundtrip(client, slave_sae_id))
+        # 7. dec_keys round-trip (needs the slave SAE's identity)
+        if slave_client is None:
+            report.results.append(ProbeResult(
+                name="dec_keys_roundtrip",
+                status=ProbeStatus.SKIP,
+                summary=(
+                    "Skipped: ETSI 014 §5.4 requires the slave SAE to call "
+                    "dec_keys; give the slave SAE's KME and credentials "
+                    "(--slave-kme-url, --slave-cert, --slave-key)."
+                ),
+                spec_section="§5.4",
+            ))
+        elif not master_sae_id:
+            report.results.append(ProbeResult(
+                name="dec_keys_roundtrip",
+                status=ProbeStatus.SKIP,
+                summary="Skipped: the status response has no master_SAE_ID.",
+                spec_section="§5.4",
+            ))
+        else:
+            report.results.append(probe_dec_keys_roundtrip(
+                client, slave_sae_id, slave_client, master_sae_id
+            ))
 
-    # 8. error contracts (read-only — bogus key_ID and bad size)
-    report.results.append(probe_error_contract_404(client, slave_sae_id))
+    # 8. error contracts (bogus key_ID, unsupported mandatory extension)
+    if master_sae_id:
+        report.results.append(
+            probe_error_contract_404(slave_client or client, master_sae_id)
+        )
+    else:
+        report.results.append(ProbeResult(
+            name="error_contract_404",
+            status=ProbeStatus.SKIP,
+            summary="Skipped: the status response has no master_SAE_ID.",
+        ))
     report.results.append(probe_error_contract_400(client, slave_sae_id))
 
     # 9. latency

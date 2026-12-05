@@ -7,9 +7,10 @@ interpreted lives here so the two clients cannot drift apart.
 
 import base64
 from typing import Any, NoReturn, Optional, Union
+from urllib.parse import quote
 
 from ._types import KeyResponse, KeysContainer, StatusResponse
-from .errors import KMEHTTPError, KMENotFoundError
+from .errors import KMEHTTPError, KMENotFoundError, KMEResponseError
 
 API_PREFIX = "/api/v1/keys"
 
@@ -20,16 +21,22 @@ VerifyType = Union[bool, str]
 # ── URL builders ──────────────────────────────────────────────────────────
 
 
+def _sae_id_path(sae_id: str) -> str:
+    # ETSI 014 §5.2-§5.4: the SAE ID in the URL is a URL-encoded SAE ID.
+    return quote(sae_id, safe="")
+
+
 def status_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/status"
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/status"
 
 
 def enc_keys_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/enc_keys"
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/enc_keys"
 
 
-def dec_keys_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/dec_keys"
+def dec_keys_url(base_url: str, master_sae_id: str) -> str:
+    # ETSI 014 §5.4: the URL names the master SAE; the slave SAE makes the call.
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(master_sae_id)}/dec_keys"
 
 
 # ── Request builders ──────────────────────────────────────────────────────
@@ -130,6 +137,17 @@ def parse_status(data: dict) -> StatusResponse:
 
 
 def parse_keys_container(data: dict) -> KeysContainer:
+    if "keys" not in data:
+        # ETSI 014 §6.3 names the array "Keys" in table 11, but "keys" in its
+        # JSON example; "keys" is what KMEs use in practice. Report a missing
+        # array clearly instead of returning an empty key list.
+        message = 'Key container has no "keys" field'
+        if "Keys" in data:
+            message += (
+                ' (it has "Keys": ETSI 014 table 11 spells it that way, but'
+                ' its example and this client use "keys")'
+            )
+        raise KMEResponseError(message)
     keys = [
         KeyResponse(
             key_id=item["key_ID"],
@@ -137,7 +155,7 @@ def parse_keys_container(data: dict) -> KeysContainer:
             key_id_extension=item.get("key_ID_extension"),
             key_extension=item.get("key_extension"),
         )
-        for item in data.get("keys", [])
+        for item in data["keys"]
     ]
     return KeysContainer(
         keys=keys,

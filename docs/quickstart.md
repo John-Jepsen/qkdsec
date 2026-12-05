@@ -39,7 +39,7 @@ qkdsec keys get https://kme.example.com sae-bob \
 ### Retrieve a key by ID (slave SAE)
 
 ```bash
-qkdsec keys retrieve https://kme.example.com sae-bob <key_id> \
+qkdsec keys retrieve https://kme.example.com sae-alice <key_id> \
     --cert bob.crt --key bob.key
 ```
 

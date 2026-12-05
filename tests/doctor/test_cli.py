@@ -10,6 +10,7 @@ from qkdsec._cli import app
 
 BASE = "https://kme.example.com"
 SAE = "sae-bob"
+SLAVE_BASE = "https://kme-b.example.com"
 
 
 def _full_status(**overrides):
@@ -131,10 +132,6 @@ def test_doctor_json_output():
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.GET, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
-        json={"message": "bad size"}, status=400,
-    )
-    responses.add(
         responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
         json={"keys": [_key_payload("kp-1", b"a" * 32)]}, status=200,
     )
@@ -143,22 +140,29 @@ def test_doctor_json_output():
         json={"keys": [_key_payload("kp-2", b"b" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{SAE}/enc_keys",
+        json={"message": "unsupported mandatory extension"}, status=400,
+    )
+    responses.add(
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{SLAVE_BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"message": "not found"}, status=404,
     )
 
     result = runner.invoke(
         app, ["doctor", BASE, "--slave-sae-id", SAE,
+              "--slave-kme-url", SLAVE_BASE,
               "--format", "json", "--samples", "2"],
     )
     # exit 0 = passed, 1 = non-conformant. With these mocks expect 0.
     assert result.exit_code == 0
     data = json.loads(result.stdout)
     assert data["counts"]["fail"] == 0
+    roundtrip = next(r for r in data["results"] if r["name"] == "dec_keys_roundtrip")
+    assert roundtrip["status"] == "pass"
 
 
 @responses.activate
