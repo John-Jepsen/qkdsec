@@ -147,7 +147,7 @@ def test_doctor_json_output():
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"message": "not found"}, status=404,
     )
 

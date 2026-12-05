@@ -77,6 +77,11 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
   "Empty key list returned"). If the container has `Keys` instead, the
   message says so: ETSI 014 table 11 spells the field `Keys`, while its JSON
   example (and practice) use `keys`.
+- Doctor: `error_contract_404` accepts 400 for an unknown key_ID, which ETSI
+  014 §6.4 requires ("one or more keys specified are not found on KME"), as
+  well as 404, which it accepted before. It warned on KMEs that follow the
+  specification. It also puts the master SAE ID (from the status response)
+  in the URL, as §5.4 requires. The probe keeps its name.
 
 ## [0.3.0] — 2026-07-02
 

@@ -15,7 +15,7 @@ The doctor exercises every endpoint in ETSI GS QKD 014 v1.1.1 §5 and checks tha
 | `enc_keys_caps` | §5.3 | Requesting more than `max_key_per_request` is rejected with HTTP 400. |
 | `extensions_accepted` | §5.3.2 | KME tolerates an `extension_optional` field (must not cause rejection). |
 | `dec_keys_roundtrip` | §5.4 | enc_keys → dec_keys returns the same bytes. |
-| `error_contract_404` | §5.4 | Unknown key_ID returns HTTP 404. |
+| `error_contract_404` | §6.4 | Unknown key_ID returns HTTP 400 (required by §6.4) or 404 (also accepted). |
 | `error_contract_400` | §5.3 | Non-multiple-of-8 key size returns HTTP 400. |
 | `latency` | — | p50/p99 latency over N status calls. Informational. |
 
@@ -111,7 +111,7 @@ You can also call individual probes directly — see [`qkdsec.doctor.probes`](..
 
 - **`status_fields: WARN` with `unknown_fields`** — the KME returns a field that ETSI 014 does not define. This is almost always a vendor extension and is fine. Note the field name; you may want to consume it via the `status_extension` attribute.
 - **`extensions_accepted: WARN`** — the KME returns 400 when the request contains an `extension_optional` field. ETSI 014 §5.3.2 says optional extensions MUST NOT cause rejection. Report to your vendor.
-- **`error_contract_404: WARN`** — the KME returns 200 OK with an empty key list for an unknown `key_ID`. Spec requires 404. Application code that relies on the 404 will silently misbehave.
+- **`error_contract_404: WARN`** — the KME returns 200 OK with an empty key list for an unknown `key_ID`. Spec requires 400 (§6.4); the probe also accepts 404. Application code that relies on an error for unknown key IDs will silently misbehave.
 - **`enc_keys_caps: WARN`** — the KME does not enforce `max_key_per_request`. Not a security failure, but suggests the rate-limiting story is weaker than the status response implies.
 
 ## Exit codes

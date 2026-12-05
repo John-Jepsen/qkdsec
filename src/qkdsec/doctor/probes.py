@@ -385,19 +385,40 @@ def probe_dec_keys_roundtrip(
 
 
 def probe_error_contract_404(
-    client: ETSI014Client, slave_sae_id: str
+    client: ETSI014Client, master_sae_id: str
 ) -> ProbeResult:
-    """Confirm the KME returns HTTP 404 for an unknown key_ID."""
+    """Confirm the KME rejects an unknown key_ID with 400 or 404.
+
+    ETSI 014 §6.4 requires 400 ("one or more keys specified are not found on
+    KME"). 404 is accepted as well: it is the more specific HTTP status code
+    for something that is not found, and many KMEs use it. The probe keeps
+    its historical name. ``master_sae_id`` goes in the URL (§5.4).
+    """
     bogus = "00000000-0000-0000-0000-000000000000"
     _, latency, exc = _timed(
-        client.get_dec_keys, slave_sae_id, key_ids=[bogus]
+        client.get_dec_keys, master_sae_id, key_ids=[bogus]
     )
+    if isinstance(exc, KMEHTTPError) and exc.status_code == 400:
+        return ProbeResult(
+            name="error_contract_404",
+            status=ProbeStatus.PASS,
+            summary=(
+                "KME returns 400 for an unknown key_ID, as ETSI 014 §6.4 "
+                "requires."
+            ),
+            spec_section="§6.4",
+            severity="info",
+            latency_ms=latency,
+        )
     if isinstance(exc, KMENotFoundError):
         return ProbeResult(
             name="error_contract_404",
             status=ProbeStatus.PASS,
-            summary="KME correctly returns 404 for an unknown key_ID.",
-            spec_section="§5.4",
+            summary=(
+                "KME returns 404 for an unknown key_ID (ETSI 014 §6.4 "
+                "requires 400; 404 is the more specific HTTP status code)."
+            ),
+            spec_section="§6.4",
             severity="info",
             latency_ms=latency,
         )
@@ -406,9 +427,10 @@ def probe_error_contract_404(
             name="error_contract_404",
             status=ProbeStatus.WARN,
             summary=(
-                "KME returned 2xx for an unknown key_ID. ETSI 014 expects 404."
+                "KME returned 2xx for an unknown key_ID. ETSI 014 §6.4 "
+                "requires 400."
             ),
-            spec_section="§5.4",
+            spec_section="§6.4",
             severity="warn",
             latency_ms=latency,
         )
@@ -418,9 +440,9 @@ def probe_error_contract_404(
             status=ProbeStatus.WARN,
             summary=(
                 f"KME returned HTTP {exc.status_code} for an unknown "
-                f"key_ID; ETSI 014 expects 404."
+                f"key_ID; ETSI 014 §6.4 requires 400 (404 is also accepted)."
             ),
-            spec_section="§5.4",
+            spec_section="§6.4",
             severity="warn",
             latency_ms=latency,
             details={"http_status": exc.status_code},
@@ -429,7 +451,7 @@ def probe_error_contract_404(
         name="error_contract_404",
         status=ProbeStatus.WARN,
         summary=f"Unexpected error: {exc}",
-        spec_section="§5.4",
+        spec_section="§6.4",
         severity="warn",
         latency_ms=latency,
     )
@@ -555,6 +577,7 @@ def run_all(
     report.results.append(sf)
     max_per_request = (raw_status or {}).get("max_key_per_request", 20)
     stored_key_count = (raw_status or {}).get("stored_key_count")
+    master_sae_id = (raw_status or {}).get("master_SAE_ID")
 
     if not consume_keys:
         report.results.extend(
@@ -591,7 +614,14 @@ def run_all(
         report.results.append(probe_dec_keys_roundtrip(client, slave_sae_id))
 
     # 8. error contracts (read-only — bogus key_ID and bad size)
-    report.results.append(probe_error_contract_404(client, slave_sae_id))
+    if master_sae_id:
+        report.results.append(probe_error_contract_404(client, master_sae_id))
+    else:
+        report.results.append(ProbeResult(
+            name="error_contract_404",
+            status=ProbeStatus.SKIP,
+            summary="Skipped: the status response has no master_SAE_ID.",
+        ))
     report.results.append(probe_error_contract_400(client, slave_sae_id))
 
     # 9. latency

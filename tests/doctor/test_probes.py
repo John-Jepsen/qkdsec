@@ -22,6 +22,7 @@ from qkdsec.doctor.probes import (
 
 BASE = "https://kme.example.com"
 SAE = "sae-bob"
+MASTER = "sae-alice"
 
 
 def _full_status(**overrides):
@@ -252,20 +253,43 @@ def test_probe_dec_keys_roundtrip_byte_mismatch_fails():
 @responses.activate
 def test_probe_404_pass():
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
-    r = probe_error_contract_404(ETSI014Client(BASE), SAE)
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
     assert r.status == ProbeStatus.PASS
+
+
+@responses.activate
+def test_probe_404_pass_on_400_as_spec_requires():
+    # ETSI 014 §6.4 requires 400 for keys that are not found.
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
+        json={"message": "one or more keys specified are not found on KME"},
+        status=400,
+    )
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
+    assert r.status == ProbeStatus.PASS
+    assert "§6.4" in r.summary
+
+
+@responses.activate
+def test_probe_404_warn_on_other_error():
+    responses.add(
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
+        json={"message": "server error"}, status=503,
+    )
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
+    assert r.status == ProbeStatus.WARN
 
 
 @responses.activate
 def test_probe_404_warn_when_kme_returns_200():
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"keys": []}, status=200,
     )
-    r = probe_error_contract_404(ETSI014Client(BASE), SAE)
+    r = probe_error_contract_404(ETSI014Client(BASE), MASTER)
     assert r.status == ProbeStatus.WARN
 
 
@@ -340,7 +364,7 @@ def test_run_all_happy_path_is_conformant():
         json={"keys": [_key_payload("k-2", b"y" * 32)]}, status=200,
     )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
 
@@ -370,7 +394,7 @@ def test_run_all_no_consume_skips_destructive():
             json=_full_status(), status=200,
         )
     responses.add(
-        responses.POST, f"{BASE}/api/v1/keys/{SAE}/dec_keys",
+        responses.POST, f"{BASE}/api/v1/keys/{MASTER}/dec_keys",
         json={"message": "not found"}, status=404,
     )
     responses.add(

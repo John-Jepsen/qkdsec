@@ -34,7 +34,7 @@ slave SAE: sae-bob
   WARN  extensions_accepted  [§5.3.2]    28 ms
         KME returned HTTP 400 with extension_optional present.
   PASS  dec_keys_roundtrip   [§5.4]     142 ms
-  PASS  error_contract_404   [§5.4]      19 ms
+  PASS  error_contract_404   [§6.4]      19 ms
   PASS  error_contract_400   [§5.3]      18 ms
   PASS  latency                          14 ms
 
