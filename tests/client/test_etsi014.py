@@ -175,3 +175,18 @@ def test_base_url_trailing_slash_stripped():
     kme = ETSI014Client("https://kme.example.com/")
     s = kme.status("sae-bob")
     assert s.slave_sae_id == "sae-bob"
+
+
+@responses.activate
+def test_sae_id_is_url_encoded():
+    # ETSI 014 §5.2-§5.4: the SAE ID in the URL is a URL-encoded SAE ID.
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae%2Fbob%201%3F%23/enc_keys",
+        json={"keys": []},
+        status=200,
+    )
+    ETSI014Client(BASE).get_enc_keys("sae/bob 1?#")
+    assert responses.calls[0].request.path_url.startswith(
+        "/api/v1/keys/sae%2Fbob%201%3F%23/enc_keys"
+    )

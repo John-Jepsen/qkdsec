@@ -7,6 +7,7 @@ interpreted lives here so the two clients cannot drift apart.
 
 import base64
 from typing import Any, NoReturn, Optional, Union
+from urllib.parse import quote
 
 from ._types import KeyResponse, KeysContainer, StatusResponse
 from .errors import KMEHTTPError, KMENotFoundError
@@ -20,16 +21,21 @@ VerifyType = Union[bool, str]
 # ── URL builders ──────────────────────────────────────────────────────────
 
 
+def _sae_id_path(sae_id: str) -> str:
+    # ETSI 014 §5.2-§5.4: the SAE ID in the URL is a URL-encoded SAE ID.
+    return quote(sae_id, safe="")
+
+
 def status_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/status"
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/status"
 
 
 def enc_keys_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/enc_keys"
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/enc_keys"
 
 
 def dec_keys_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{slave_sae_id}/dec_keys"
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/dec_keys"
 
 
 # ── Request builders ──────────────────────────────────────────────────────

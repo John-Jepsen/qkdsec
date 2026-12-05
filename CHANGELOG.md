@@ -58,6 +58,11 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
   (`qkdsec[proofs,sim,async,cli]` / `qkdsec[cli]`); `doctor` no longer pulls
   in `httpx`, which it never used.
 
+### Fixed
+- The clients URL-encode the SAE ID in the URLs, as ETSI 014 §5.2-§5.4
+  require ("URL-encoded SAE ID"). SAE IDs with characters such as a space,
+  `/`, `?` or `#` produced wrong URLs.
+
 ## [0.3.0] — 2026-07-02
 
 ### Added
