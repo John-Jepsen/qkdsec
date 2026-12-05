@@ -78,8 +78,8 @@ def create_app(pool: KeyPool | None = None) -> Flask:
 
     # ── §5.4 dec_keys ─────────────────────────────────────────────────────
 
-    @app.post("/api/v1/keys/<slave_sae_id>/dec_keys")
-    def route_dec_keys(slave_sae_id: str):
+    @app.post("/api/v1/keys/<master_sae_id>/dec_keys")
+    def route_dec_keys(master_sae_id: str):
         body    = request.get_json(silent=True) or {}
         raw_ids = body.get("key_IDs", [])
         if not raw_ids:

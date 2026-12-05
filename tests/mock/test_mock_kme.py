@@ -100,7 +100,7 @@ def test_dec_keys_round_trip_and_one_time_use(client):
     issued = _issue(client, number=2)
     ids = [{"key_ID": k["key_ID"]} for k in issued]
 
-    resp = client.post("/api/v1/keys/sae-bob/dec_keys", json={"key_IDs": ids})
+    resp = client.post("/api/v1/keys/sae-alice/dec_keys", json={"key_IDs": ids})
     assert resp.status_code == 200
     retrieved = resp.get_json()["keys"]
     assert {k["key_ID"]: k["key"] for k in retrieved} == {
@@ -108,7 +108,7 @@ def test_dec_keys_round_trip_and_one_time_use(client):
     }
 
     # One-time use: a second retrieval must fail.
-    resp = client.post("/api/v1/keys/sae-bob/dec_keys", json={"key_IDs": ids})
+    resp = client.post("/api/v1/keys/sae-alice/dec_keys", json={"key_IDs": ids})
     assert resp.status_code == 404
 
 
@@ -117,13 +117,13 @@ def test_dec_keys_partial_miss_consumes_nothing(client):
     good_id = issued[0]["key_ID"]
     mixed = [{"key_ID": good_id}, {"key_ID": "no-such-key"}]
 
-    resp = client.post("/api/v1/keys/sae-bob/dec_keys", json={"key_IDs": mixed})
+    resp = client.post("/api/v1/keys/sae-alice/dec_keys", json={"key_IDs": mixed})
     assert resp.status_code == 404
     assert "no-such-key" in resp.get_json()["message"]
 
     # The known key must still be retrievable afterwards.
     resp = client.post(
-        "/api/v1/keys/sae-bob/dec_keys", json={"key_IDs": [{"key_ID": good_id}]}
+        "/api/v1/keys/sae-alice/dec_keys", json={"key_IDs": [{"key_ID": good_id}]}
     )
     assert resp.status_code == 200
 
@@ -137,7 +137,7 @@ def test_dec_keys_partial_miss_consumes_nothing(client):
     {"key_IDs": [{"key_ID": f"id-{i}"} for i in range(MAX_KEYS_PER_REQUEST + 1)]},
 ])
 def test_dec_keys_rejects_bad_body(client, body):
-    resp = client.post("/api/v1/keys/sae-bob/dec_keys", json=body)
+    resp = client.post("/api/v1/keys/sae-alice/dec_keys", json=body)
     assert resp.status_code == 400
 
 

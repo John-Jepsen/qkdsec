@@ -85,7 +85,7 @@ async with AsyncETSI014Client(...) as kme:
 async with AsyncETSI014Client(...) as alice, \
            AsyncETSI014Client(...) as bob:
     keys = await alice.get_enc_keys("sae-bob", number=1, size=256)
-    mirror = await bob.get_dec_keys("sae-bob", key_ids=[keys[0].key_id])
+    mirror = await bob.get_dec_keys("sae-alice", key_ids=[keys[0].key_id])
     assert mirror[0].key == keys[0].key
 ```
 
@@ -108,7 +108,7 @@ The same exception hierarchy applies as in the sync client:
 from qkdsec.client import KMEError, KMEHTTPError, KMENotFoundError
 
 try:
-    keys = await kme.get_dec_keys("sae-bob", key_ids=["missing"])
+    keys = await kme.get_dec_keys("sae-alice", key_ids=["missing"])
 except KMENotFoundError:
     ...  # 404: key_ID not in the pending pool (already consumed?)
 except KMEHTTPError as e:

@@ -13,7 +13,7 @@ Subcommands::
     qkdsec keys get <base_url> <slave_sae_id>
         [--number N] [--size S] [--cert ...] [--key ...] [--ca-cert ...]
 
-    qkdsec keys retrieve <base_url> <slave_sae_id> <key_id>...
+    qkdsec keys retrieve <base_url> <master_sae_id> <key_id>...
         [--cert ...] [--key ...] [--ca-cert ...]
 
     qkdsec mock serve [--host HOST] [--port PORT] [--backend BACKEND]
@@ -258,7 +258,8 @@ def keys_get(
 @keys_app.command("retrieve", help="Slave SAE: retrieve keys by key_ID via dec_keys.")
 def keys_retrieve(
     base_url: str = typer.Argument(...),
-    slave_sae_id: str = typer.Argument(...),
+    master_sae_id: str = typer.Argument(
+        ..., help="The SAE ID of the master SAE that obtained the keys."),
     key_ids: list[str] = typer.Argument(..., help="One or more key_IDs."),
     cert: Optional[Path] = typer.Option(None, "--cert"),
     key: Optional[Path] = typer.Option(None, "--key"),
@@ -269,7 +270,7 @@ def keys_retrieve(
 ) -> None:
     client = _build_client(base_url, cert, key, ca_cert, insecure, timeout)
     try:
-        keys = client.get_dec_keys(slave_sae_id, key_ids=key_ids)
+        keys = client.get_dec_keys(master_sae_id, key_ids=key_ids)
     except KMEError as e:
         err_console.print(f"[red]Error:[/] {e}")
         raise typer.Exit(1) from None

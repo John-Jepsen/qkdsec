@@ -160,12 +160,12 @@ def test_per_key_extensions_parsed():
 def test_dec_keys_carries_key_id_extension():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"keys": [_key_payload("k-1", b"b" * 32)]},
         status=200,
     )
     ETSI014Client(BASE).get_dec_keys(
-        "sae-bob",
+        "sae-alice",
         key_ids=["k-1"],
         key_id_extensions={"k-1": {"hint": "use_in_session_2"}},
     )
@@ -179,12 +179,12 @@ def test_dec_keys_carries_key_id_extension():
 def test_dec_keys_carries_key_ids_extension():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"keys": [_key_payload("k-1", b"c" * 32)]},
         status=200,
     )
     ETSI014Client(BASE).get_dec_keys(
-        "sae-bob",
+        "sae-alice",
         key_ids=["k-1"],
         key_ids_extension={"audit_id": "audit-001"},
     )

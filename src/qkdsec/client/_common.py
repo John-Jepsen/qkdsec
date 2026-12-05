@@ -34,8 +34,9 @@ def enc_keys_url(base_url: str, slave_sae_id: str) -> str:
     return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/enc_keys"
 
 
-def dec_keys_url(base_url: str, slave_sae_id: str) -> str:
-    return f"{base_url}{API_PREFIX}/{_sae_id_path(slave_sae_id)}/dec_keys"
+def dec_keys_url(base_url: str, master_sae_id: str) -> str:
+    # ETSI 014 §5.4: the URL names the master SAE; the slave SAE makes the call.
+    return f"{base_url}{API_PREFIX}/{_sae_id_path(master_sae_id)}/dec_keys"
 
 
 # ── Request builders ──────────────────────────────────────────────────────

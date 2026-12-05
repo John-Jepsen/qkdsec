@@ -95,7 +95,7 @@ def test_get_enc_keys_post_method():
 def test_get_dec_keys():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={
             "keys": [
                 {"key_ID": "aaa", "key": base64.b64encode(b"k1" * 16).decode()},
@@ -106,7 +106,7 @@ def test_get_dec_keys():
     )
 
     kme = ETSI014Client(BASE)
-    keys = kme.get_dec_keys("sae-bob", key_ids=["aaa", "bbb"])
+    keys = kme.get_dec_keys("sae-alice", key_ids=["aaa", "bbb"])
     assert len(keys) == 2
     assert keys[0].key_id == "aaa"
     assert keys[1].key_id == "bbb"
@@ -115,20 +115,20 @@ def test_get_dec_keys():
 def test_get_dec_keys_empty_list_raises():
     kme = ETSI014Client(BASE)
     with pytest.raises(ValueError):
-        kme.get_dec_keys("sae-bob", key_ids=[])
+        kme.get_dec_keys("sae-alice", key_ids=[])
 
 
 @responses.activate
 def test_404_raises_not_found():
     responses.add(
         responses.POST,
-        f"{BASE}/api/v1/keys/sae-bob/dec_keys",
+        f"{BASE}/api/v1/keys/sae-alice/dec_keys",
         json={"message": "key_ID not found"},
         status=404,
     )
     kme = ETSI014Client(BASE)
     with pytest.raises(KMENotFoundError) as exc_info:
-        kme.get_dec_keys("sae-bob", key_ids=["missing"])
+        kme.get_dec_keys("sae-alice", key_ids=["missing"])
     assert "not found" in exc_info.value.message.lower()
     assert exc_info.value.status_code == 404
 

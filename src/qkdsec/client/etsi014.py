@@ -13,8 +13,9 @@ Typical flow (point-to-point, master = Alice, slave = Bob):
     1. Alice's app calls ``get_enc_keys`` against Alice's KME — receives one
        or more ``KeyResponse`` with key bytes + key_id.
     2. Alice sends the key_id (over a classical channel) to Bob.
-    3. Bob's app calls ``get_dec_keys`` against Bob's KME with the same
-       key_id — receives the matching key bytes.
+    3. Bob's app calls ``get_dec_keys`` against Bob's KME with Alice's SAE
+       ID (the master SAE) and the same key_id — receives the matching key
+       bytes.
 
 For multicast (one-to-many) delivery, pass ``additional_slave_SAE_IDs=[...]``
 to ``get_enc_keys``; the same key is then retrievable by each listed SAE.
@@ -168,7 +169,7 @@ class ETSI014Client:
 
     def get_dec_keys(
         self,
-        slave_sae_id: str,
+        master_sae_id: str,
         *,
         key_ids: list[str],
         key_id_extensions: Optional[dict[str, dict[str, Any]]] = None,
@@ -180,7 +181,7 @@ class ETSI014Client:
         to access ``key_container_extension``.
         """
         return self.get_dec_keys_container(
-            slave_sae_id,
+            master_sae_id,
             key_ids=key_ids,
             key_id_extensions=key_id_extensions,
             key_ids_extension=key_ids_extension,
@@ -188,7 +189,7 @@ class ETSI014Client:
 
     def get_dec_keys_container(
         self,
-        slave_sae_id: str,
+        master_sae_id: str,
         *,
         key_ids: list[str],
         key_id_extensions: Optional[dict[str, dict[str, Any]]] = None,
@@ -198,8 +199,10 @@ class ETSI014Client:
 
         Parameters
         ----------
-        slave_sae_id : str
-            The SAE ID of the decrypting peer (this client).
+        master_sae_id : str
+            The SAE ID of the master SAE that obtained the keys with
+            ``get_enc_keys``. ETSI 014 §5.4 puts the master SAE ID in the
+            URL; the caller is the slave SAE.
         key_ids : list[str]
             The key identifiers to retrieve, previously obtained by the
             master SAE via ``get_enc_keys``.
@@ -213,7 +216,7 @@ class ETSI014Client:
         body = _common.build_dec_keys_body(
             key_ids, key_id_extensions, key_ids_extension
         )
-        url = _common.dec_keys_url(self.base_url, slave_sae_id)
+        url = _common.dec_keys_url(self.base_url, master_sae_id)
         data = self._post_json(url, json=body)
         return _common.parse_keys_container(data)
 
