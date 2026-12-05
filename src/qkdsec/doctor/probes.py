@@ -331,9 +331,18 @@ def probe_extensions_accepted(
 
 
 def probe_dec_keys_roundtrip(
-    client: ETSI014Client, slave_sae_id: str
+    client: ETSI014Client,
+    slave_sae_id: str,
+    slave_client: ETSI014Client,
+    master_sae_id: str,
 ) -> ProbeResult:
-    """End-to-end round-trip: enc_keys → dec_keys returns the same bytes."""
+    """End-to-end round-trip: enc_keys → dec_keys returns the same bytes.
+
+    ETSI 014 §5.4: the master SAE gets the key with enc_keys at its own KME
+    (``client``); the slave SAE then gets the same key with dec_keys at its
+    own KME (``slave_client``), with the master SAE ID in the URL. A KME
+    refuses dec_keys from any other SAE than the slave SAE.
+    """
     enc, t1, exc = _timed(
         client.get_enc_keys, slave_sae_id, number=1, size=256
     )
@@ -348,7 +357,7 @@ def probe_dec_keys_roundtrip(
         )
     src = enc[0]
     dec, t2, exc = _timed(
-        client.get_dec_keys, slave_sae_id, key_ids=[src.key_id]
+        slave_client.get_dec_keys, master_sae_id, key_ids=[src.key_id]
     )
     total = t1 + t2
     if exc is not None or not dec:
@@ -572,6 +581,7 @@ def run_all(
     client: ETSI014Client,
     slave_sae_id: str,
     *,
+    slave_client: Optional[ETSI014Client] = None,
     consume_keys: bool = True,
     latency_samples: int = 5,
 ) -> Report:
@@ -583,6 +593,11 @@ def run_all(
         A configured sync client. Must have credentials for ``slave_sae_id``.
     slave_sae_id : str
         The slave SAE ID to probe against.
+    slave_client : ETSI014Client, optional
+        A client for the slave SAE, at the slave SAE's KME, with the slave
+        SAE's credentials. ETSI 014 §5.4 requires the slave SAE to call
+        dec_keys, so the round-trip probe is skipped without it. If given, it
+        is also used for the unknown-key_ID probe.
     consume_keys : bool
         If ``False``, skip probes that consume real keys (enc_keys / dec_keys
         round-trip / extensions). Default ``True`` — consumes ~5 keys per
@@ -639,12 +654,35 @@ def run_all(
         )
         # 6. extension passthrough
         report.results.append(probe_extensions_accepted(client, slave_sae_id))
-        # 7. dec_keys round-trip
-        report.results.append(probe_dec_keys_roundtrip(client, slave_sae_id))
+        # 7. dec_keys round-trip (needs the slave SAE's identity)
+        if slave_client is None:
+            report.results.append(ProbeResult(
+                name="dec_keys_roundtrip",
+                status=ProbeStatus.SKIP,
+                summary=(
+                    "Skipped: ETSI 014 §5.4 requires the slave SAE to call "
+                    "dec_keys; give the slave SAE's KME and credentials "
+                    "(--slave-kme-url, --slave-cert, --slave-key)."
+                ),
+                spec_section="§5.4",
+            ))
+        elif not master_sae_id:
+            report.results.append(ProbeResult(
+                name="dec_keys_roundtrip",
+                status=ProbeStatus.SKIP,
+                summary="Skipped: the status response has no master_SAE_ID.",
+                spec_section="§5.4",
+            ))
+        else:
+            report.results.append(probe_dec_keys_roundtrip(
+                client, slave_sae_id, slave_client, master_sae_id
+            ))
 
     # 8. error contracts (bogus key_ID, unsupported mandatory extension)
     if master_sae_id:
-        report.results.append(probe_error_contract_404(client, master_sae_id))
+        report.results.append(
+            probe_error_contract_404(slave_client or client, master_sae_id)
+        )
     else:
         report.results.append(ProbeResult(
             name="error_contract_404",

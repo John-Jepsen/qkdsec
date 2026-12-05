@@ -87,6 +87,14 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
   reject with 400. It used a 257-bit key size and warned when the KME
   returned a key, but §6.2 allows key sizes that are not a multiple of 8.
   The mock KME now rejects unsupported mandatory extensions with 400.
+- Doctor: the `dec_keys_roundtrip` probe gets the key back as the slave SAE,
+  at the slave SAE's KME, with the master SAE ID in the URL, as ETSI 014 §5.4
+  requires. It called dec_keys as the master SAE, at the master SAE's KME,
+  so it failed on every KME that checks who asks for the key. New CLI
+  options `--slave-kme-url`, `--slave-cert` and `--slave-key` (and
+  `run_all(..., slave_client=...)`) give the slave SAE's identity; without
+  them the probe is skipped. The unknown-key_ID probe also uses the slave
+  SAE's identity when given.
 
 ## [0.3.0] — 2026-07-02
 
