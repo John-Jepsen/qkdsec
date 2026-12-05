@@ -10,7 +10,7 @@ from typing import Any, NoReturn, Optional, Union
 from urllib.parse import quote
 
 from ._types import KeyResponse, KeysContainer, StatusResponse
-from .errors import KMEHTTPError, KMENotFoundError
+from .errors import KMEHTTPError, KMENotFoundError, KMEResponseError
 
 API_PREFIX = "/api/v1/keys"
 
@@ -137,6 +137,17 @@ def parse_status(data: dict) -> StatusResponse:
 
 
 def parse_keys_container(data: dict) -> KeysContainer:
+    if "keys" not in data:
+        # ETSI 014 §6.3 names the array "Keys" in table 11, but "keys" in its
+        # JSON example; "keys" is what KMEs use in practice. Report a missing
+        # array clearly instead of returning an empty key list.
+        message = 'Key container has no "keys" field'
+        if "Keys" in data:
+            message += (
+                ' (it has "Keys": ETSI 014 table 11 spells it that way, but'
+                ' its example and this client use "keys")'
+            )
+        raise KMEResponseError(message)
     keys = [
         KeyResponse(
             key_id=item["key_ID"],
@@ -144,7 +155,7 @@ def parse_keys_container(data: dict) -> KeysContainer:
             key_id_extension=item.get("key_ID_extension"),
             key_extension=item.get("key_extension"),
         )
-        for item in data.get("keys", [])
+        for item in data["keys"]
     ]
     return KeysContainer(
         keys=keys,

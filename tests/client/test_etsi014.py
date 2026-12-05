@@ -8,6 +8,7 @@ from qkdsec.client import (
     KeyResponse,
     KMEHTTPError,
     KMENotFoundError,
+    KMEResponseError,
     StatusResponse,
 )
 
@@ -190,3 +191,28 @@ def test_sae_id_is_url_encoded():
     assert responses.calls[0].request.path_url.startswith(
         "/api/v1/keys/sae%2Fbob%201%3F%23/enc_keys"
     )
+
+
+@responses.activate
+def test_key_container_without_keys_raises():
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae-bob/enc_keys",
+        json={"key_container_extension": {}},
+        status=200,
+    )
+    with pytest.raises(KMEResponseError, match='no "keys" field'):
+        ETSI014Client(BASE).get_enc_keys("sae-bob")
+
+
+@responses.activate
+def test_key_container_with_capitalized_keys_raises_with_hint():
+    # ETSI 014 table 11 names the array "Keys"; its example uses "keys".
+    responses.add(
+        responses.GET,
+        f"{BASE}/api/v1/keys/sae-bob/enc_keys",
+        json={"Keys": [{"key_ID": "abc", "key": base64.b64encode(b"k" * 32).decode()}]},
+        status=200,
+    )
+    with pytest.raises(KMEResponseError, match='it has "Keys"'):
+        ETSI014Client(BASE).get_enc_keys("sae-bob")

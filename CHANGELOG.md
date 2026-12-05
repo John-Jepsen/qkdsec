@@ -72,6 +72,11 @@ Breaking changes are called out under a **Changed** or **Removed** heading.
 - The clients URL-encode the SAE ID in the URLs, as ETSI 014 §5.2-§5.4
   require ("URL-encoded SAE ID"). SAE IDs with characters such as a space,
   `/`, `?` or `#` produced wrong URLs.
+- A key container without a `keys` field raises the new `KMEResponseError`
+  instead of being read as an empty key list (which the doctor reported as
+  "Empty key list returned"). If the container has `Keys` instead, the
+  message says so: ETSI 014 table 11 spells the field `Keys`, while its JSON
+  example (and practice) use `keys`.
 
 ## [0.3.0] — 2026-07-02
 

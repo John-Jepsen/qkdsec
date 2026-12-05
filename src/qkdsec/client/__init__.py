@@ -21,7 +21,7 @@ Async example (requires ``pip install qkdsec[async]``)::
 """
 
 from ._types import KeyResponse, KeysContainer, StatusResponse
-from .errors import KMEError, KMEHTTPError, KMENotFoundError
+from .errors import KMEError, KMEHTTPError, KMENotFoundError, KMEResponseError
 from .etsi014 import ETSI014Client
 
 __all__ = [
@@ -29,6 +29,7 @@ __all__ = [
     "KMEError",
     "KMEHTTPError",
     "KMENotFoundError",
+    "KMEResponseError",
     "KeyResponse",
     "KeysContainer",
     "StatusResponse",
